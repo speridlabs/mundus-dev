@@ -83,7 +83,7 @@ class Seat[Model]:
         self.active = False
         hosts, self._hosts = self._hosts, {}
         if self._immutable and not hosts:
-            hosts = self._back_parameters(module, room)
+            hosts = self._back_parameters(module)
         for parameter, host in hosts.items():
             parameter.data = host
         module.to(torch.device("cpu"))
@@ -120,7 +120,9 @@ class Seat[Model]:
             self.module(self.model).to(torch.device("meta"))
         self.model = None
         self.active = False
-        self._release_hosts()
+        self._hosts.clear()
+        if torch.cuda.is_initialized():
+            torch._C._host_emptyCache()
 
     def _restore(self, module: _Movable, device: torch.device) -> None:
         hosts, self._hosts = self._hosts, {}
@@ -132,7 +134,7 @@ class Seat[Model]:
         self._hosts = hosts
 
     @torch.no_grad()
-    def _back_parameters(self, module: _Movable, room: int) -> _Hosts:
+    def _back_parameters(self, module: _Movable) -> _Hosts:
         parameters = dict.fromkeys(
             parameter
             for name in self._immutable
@@ -142,14 +144,8 @@ class Seat[Model]:
         if not parameters:
             return {}
         device = next(iter(parameters)).device
-        pinned = device.type == "cuda" and sum(1 << (param.nbytes - 1).bit_length() for param in parameters) <= room
-        hosts = {
-            param: torch.empty_like(param, device="cpu", pin_memory=pinned).copy_(param, non_blocking=pinned)
-            for param in parameters
-        }
-        if pinned:
-            torch.cuda.current_stream(device).synchronize()
-        return hosts
+        moving = [parameter for parameter in parameters if parameter.device == device]  # the rest live in host memory
+        return dict(zip(moving, memory.host_copies(moving), strict=True))
 
     def _release_hosts(self) -> None:
         if not self._hosts:

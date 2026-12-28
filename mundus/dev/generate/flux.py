@@ -19,6 +19,7 @@ from ..mask.fill import close_islands, working_width
 from ..mask.stitch import known_canvas, stitch_fill_mask
 from ..render.frame import WalkFrame
 from ..render.types import RenderBundle, RenderedPanorama
+from ..runtime.visits import keep_in_host
 from . import constants
 from .erp import roll_for_fill
 from .highres.erp_resampler import downsample_erp, upsample_erp_bicubic
@@ -30,10 +31,19 @@ if TYPE_CHECKING:
 
 
 class FluxFillInpainter:
-    """The model that fills holes. Its text encoders are apart (`mundus.dev.generate.prompt.PromptEncoder`)."""
+    """The model that fills holes. Its text encoders are apart (`mundus.dev.generate.prompt.PromptEncoder`).
 
-    def __init__(self, root: Path) -> None:
+    Args:
+        root: The folder of the weights.
+        visiting: Keep the single-stream blocks of the transformer, 10 of its 22 GiB, in host memory: each visits the
+            card while it computes. The picture is the same and takes some seconds more.
+    """
+
+    def __init__(self, root: Path, *, visiting: bool = False) -> None:
+        self.visiting = visiting
         self.pipe = _load_pipeline(root)
+        if visiting:
+            keep_in_host(self.pipe.transformer.single_transformer_blocks)
         self.pipe.vae.enable_slicing()
 
     def inpaint_panorama(

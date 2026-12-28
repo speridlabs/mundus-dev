@@ -265,7 +265,7 @@ def test_models_take_turns_only_when_they_do_not_fit_together(
 
 
 def test_a_card_without_room_is_refused_before_the_panorama(dev: MundusPipeline, card: Card):
-    card.size = 28 * GIB
+    card.size = 20 * GIB
     with pytest.raises(CardError, match="too small"):
         dev("a room")
     assert not card.events
@@ -300,7 +300,7 @@ def test_variants_that_share_hold_one_depth_model_and_know_each_other(
 def test_a_card_too_small_for_the_second_variant_is_refused_before_the_download(
     fast: MundusPipeline, card: Card, monkeypatch: pytest.MonkeyPatch
 ):
-    card.size = 24 * GIB
+    card.size = 16 * GIB
     monkeypatch.setattr(mundus.pipeline, "locate", lambda *args: pytest.fail("downloaded"))
     with pytest.raises(CardError):
         MundusPipeline.from_pretrained(variant="dev", share=fast)
@@ -374,11 +374,11 @@ def test_without_a_card_nothing_is_downloaded(monkeypatch: pytest.MonkeyPatch):
 
 
 def test_a_small_card_is_told_what_dev_needs(monkeypatch: pytest.MonkeyPatch):
-    small = SimpleNamespace(name="RTX 4090", total_memory=int(23.5 * GIB))
+    small = SimpleNamespace(name="RTX 5080", total_memory=int(15.5 * GIB))
     monkeypatch.setattr(torch.cuda, "is_available", lambda: True)
     monkeypatch.setattr(torch.cuda, "get_device_properties", lambda device: small)
     monkeypatch.setattr(mundus.pipeline, "locate", lambda *args: pytest.fail("downloaded"))
-    with pytest.raises(CardError, match=r"'dev' needs 29 GiB.*RTX 4090.*23\.5 GiB.*a card of 32 GB or more"):
+    with pytest.raises(CardError, match=r"'dev' needs 21 GiB.*RTX 5080.*15\.5 GiB.*a card of 24 GB or more"):
         MundusPipeline.from_pretrained(variant="dev")
 
 

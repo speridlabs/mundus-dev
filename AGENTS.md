@@ -122,15 +122,23 @@ result.save("lake/")  # panorama.png and world.sog
 - **Inside `dev`** the image models follow the same rule. With 56 GiB free they all stay on the card. Below that they take
   turns: first the two text encoders of the model that fills holes, which read the prompt and are dropped, then the
   others, one at a time. The encoded prompt is kept until another one comes, so the same prompt again costs nothing.
-- **`dev` needs 29 GiB free**, which a card of 32 GB has when nothing else uses it. The size of the card is checked before
+- **`dev` needs 21 GiB free**, which a card of 24 GB has when little else uses it. The size of the card is checked before
   the download, and what is free on it before the panorama is made.
+- **Below 29 GiB free** three things change, and none of them shows in the world:
+  - 10 of the 22 GiB of the model that fills holes stay in host memory. Each of its single-stream blocks visits the card
+    while it computes (`dev/runtime/visits.py`). The painted pixels are the same, bit by bit.
+  - Panoramas between 2048 and 4096 pixels wide are refined in bands, as those of 4096 always are. The picture differs
+    from the one refined whole by rounding: 0.0003 of the range on average.
+  - PyTorch's `expandable_segments` is turned on for the whole process.
 - **Two variants at once**: `dev = MundusPipeline.from_pretrained(..., variant="dev", share=fast)` holds one depth model
   for both, and one text encoder and autoencoder of iris-360. They know about each other's memory, and `to` moves both.
   Where the card cannot hold two variants of iris-360, one is read in place of the other. The second one takes `device`
   and the iris-360 options of the first; other values are refused.
 - **Keep the pipeline loaded.** A service loads it once and runs one request at a time: requests to `dev` and `fast` in
   one process wait for each other.
-- Host memory: the weights of `dev` that step aside take some 32 GB. With less, they are read from disk again.
+- Host memory: `dev` keeps there the weights that step aside, up to 46 GiB at 4096 x 2048, and when there is no room it reads
+  them from disk again. Told that the machine had 32 GiB, it took 23 GiB for a panorama of 2048 x 1024 and 29 GiB for one of
+  4096 x 2048, files mapped from disk left out. It has not been run on a machine with that little.
 
 ## Measurements
 
@@ -142,6 +150,26 @@ code.
 |---|---|---|
 | `fast` | 4.9 (4.6 to 5.3) | 14.8 GiB |
 | `dev` | 270 (159 to 337) | 65.4 GiB |
+
+`dev` on an RTX 4090 with 24 GB (23.5 GiB, PCIe 4.0 x16) and 251 GB of host memory. From a panorama, reading the weights
+from disk included; one run each. Memory is the most PyTorch reserved.
+
+| Panorama | Camera moves | Time | Memory |
+|---|---|---|---|
+| 2048 x 1024, a room | 4 | 6 min 1 s | 19.0 GiB |
+| 4096 x 2048, a courtyard | 6 | 10 min 0 s | 22.3 GiB |
+| 3840 x 1920, a forest | 8 | 12 min 28 s | 20.3 GiB |
+
+The two steps that did not fit before, alone, in GiB allocated at the peak:
+
+| Step | Before | Now |
+|---|---|---|
+| Fill a hole, 2048 x 1024 | 27.7 | 17.7 |
+| Refine a panorama, 4096 x 2048 | 22.6 | 16.8 |
+| Refine a panorama, 3840 x 1920 | 27.1 | 15.5 |
+
+A fill takes 29 s on the RTX 4090. On a B300 it takes 7 to 8 s with visiting blocks and 5 s with the whole model on the
+card.
 
 ## Limits
 
@@ -172,7 +200,7 @@ mundus/
 │   ├── generate/         the image models: filling, refining, resizing panoramas
 │   ├── depth/, align/    the depth of a completed panorama, fitted to what is known
 │   ├── train/            fitting the splats, extra views, backing behind the edges
-│   └── runtime/          which image models are on the card
+│   └── runtime/          which image models are on the card, whole or block by block
 ├── memory.py         memory of the card and the machine; weights that step off the card and back
 ├── seat.py           one model's place on the card
 ├── resize.py         reducing a panorama; it is never enlarged

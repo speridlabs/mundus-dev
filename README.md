@@ -55,7 +55,7 @@ take a few steps.
 
 ## Quick start
 
-**Start with `fast`:** a world in about a minute on a 24 GB RTX 4090, to look around in from one spot. **Move to `dev`** when you want to take a few steps: about 6 minutes for a room and up to a quarter of an hour for a large place, on a 32 GB RTX 5090.
+**Start with `fast`:** a world in about a minute on a 24 GB RTX 4090, to look around in from one spot. **Move to `dev`** when you want to take a few steps: about 6 minutes for a room and up to a quarter of an hour for a large place, on an RTX 4090 or an RTX 5090.
 
 You need Linux (x86-64), an NVIDIA GPU with driver 580 or newer, [uv](https://docs.astral.sh/uv/) and a C compiler (`gcc`). No
 such GPU? [Try `fast` in your browser](https://huggingface.co/spaces/speridlabs/mundus-dev).
@@ -81,13 +81,17 @@ uv run python -m mundus.sample --variant fast --out home/ --panorama living-room
 | | `fast` | `dev` |
 |---|---|---|
 | What it builds | what you see from the starting point | that, and a guess at what is hidden from there |
-| GPU memory | 24 GB | 32 GB, with nothing else using it |
+| GPU memory | 24 GB | 24 GB, with 21 GiB of it free |
 | Download, the first time | 20 GB | 64 GB |
-| Time on an RTX 4090, 24 GB | about a minute | it needs 32 GB |
+| Time on an RTX 4090, 24 GB | about a minute | 6 to 13 minutes |
 | Time on an RTX 5090, 32 GB | under a minute | 6 to 14 minutes |
 | Time on an H100, 80 GB | 25 to 45 seconds | 4 to 7 minutes |
 
-Times are from a prompt to a finished world, with the weights already loaded, measured on 3 to 5 worlds each.
+Times are from a prompt to a finished world, with the weights already loaded, measured on 3 to 5 worlds each. The one
+of `dev` on an RTX 4090 is from a panorama instead, and includes reading the weights from disk.
+
+For `dev`, 64 GB of system memory is recommended. With 32 GB it still fits, with little else open: the weights that have no
+room are read from disk again, which is slower, so an SSD helps.
 
 The worlds above were made with `dev`. When you like a place that `fast` made, give its panorama to `dev`, and you get the same place with the
 gaps filled:

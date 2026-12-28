@@ -22,13 +22,16 @@ class DifixRefiner:
         root: The folder of the weights.
         timestep: How much noise it assumes: more changes the picture more.
         reference: Whether it takes a clean picture of the same place beside each one.
+        banded: Decode panoramas in bands at any width, for a card with little memory. From 4096 pixels it is always so;
+            below, the picture differs from the one decoded whole by rounding alone, under a thousandth on average.
     """
 
-    def __init__(self, root: Path, *, timestep: int, reference: bool) -> None:
+    def __init__(self, root: Path, *, timestep: int, reference: bool, banded: bool = False) -> None:
         from .difix_models.pipeline import load_pipeline
 
         self.timestep = timestep
         self.reference = reference
+        self.banded = banded
         self.pipe = load_pipeline(
             root / (weights.GUIDED_REFINER if reference else weights.REFINER), reference=reference
         )
@@ -77,7 +80,7 @@ class DifixRefiner:
             raise InvalidDifixInputError(f"DiFix panoramas must be 2:1, got {width}x{height}")
         from .highres.difix_highres import install_for_size
 
-        install_for_size(self, width)
+        install_for_size(self, width, banded=self.banded)
         self._resolution = (width, height)
 
     def _check_reference(self, refs: Tensor | None) -> None:
