@@ -137,7 +137,8 @@ result.save("lake/")  # panorama.png and world.sog
 - **Keep the pipeline loaded.** A service loads it once and runs one request at a time: requests to `dev` and `fast` in
   one process wait for each other.
 - Host memory: `dev` keeps there the weights that step aside, up to 46 GiB at 4096 x 2048, and when there is no room it reads
-  them from disk again. Told that the machine had 32 GiB, it took 23 GiB for a panorama of 2048 x 1024 and 29 GiB for one of
+  them from disk again. iris-360 gives way first: unless both fit in host memory it is dropped after the panorama, and
+  read again at the next request, which takes seconds; a walk that reads from disk takes many minutes more. Told that the machine had 32 GiB, it took 23 GiB for a panorama of 2048 x 1024 and 29 GiB for one of
   4096 x 2048, files mapped from disk left out. It has not been run on a machine with that little.
 
 ## Measurements

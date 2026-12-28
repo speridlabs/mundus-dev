@@ -43,6 +43,7 @@ class Painted:
         self.repository, self.revision = repository, revision
         self.read: set[str] = set()
         self.requests: list[tuple] = []
+        self.kept: int | None = None
 
     def need(self, variant: str) -> float:
         return 40 * GIB if variant in self.read else float("inf")
@@ -51,8 +52,8 @@ class Painted:
         self.read.add(variant)
         self.held = 17 * GIB
 
-    def leave(self) -> None:
-        self.held = 0.0
+    def leave(self, keep: int = 0) -> None:
+        self.held, self.kept = 0.0, keep
         self.card.events.append("iris-360 leaves")
 
     def to(self, device) -> None:
@@ -262,6 +263,12 @@ def test_models_take_turns_only_when_they_do_not_fit_together(
     dev("a room")
     dev("a room")
     assert card.events == events
+
+
+def test_iris_360_leaves_the_host_memory_the_walk_wants(dev: MundusPipeline, card: Card):
+    card.size = 80 * GIB
+    dev("a room")
+    assert dev.turns.painter.kept == mundus.DevModel.HOST > mundus.FastModel.HOST == 0
 
 
 def test_a_card_without_room_is_refused_before_the_panorama(dev: MundusPipeline, card: Card):

@@ -51,6 +51,9 @@ class WorldModel(ABC):
     PEAK: ClassVar[int]
     """Most bytes of the card a request was measured to take with a whole card to itself."""
 
+    HOST: ClassVar[int] = 0
+    """Most bytes of host memory a request was measured to hold when its models take turns on the card."""
+
     def __init__(
         self, root: Path, device: torch.device | str = "cuda", *, geometry: Seat[OrbGeometry] | None = None
     ) -> None:

@@ -36,6 +36,7 @@ class DevModel(WorldModel):
     NAME: ClassVar[str] = "dev"
     NEEDS: ClassVar[int] = MINIMUM_BYTES
     PEAK: ClassVar[int] = int(65.4 * GIB)
+    HOST: ClassVar[int] = 46 * GIB
 
     def __init__(
         self, root: Path, device: torch.device | str = "cuda", *, geometry: Seat[OrbGeometry] | None = None

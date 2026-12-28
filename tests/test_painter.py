@@ -117,6 +117,16 @@ def test_leaving_without_room_in_host_memory_drops_the_model(loader: Loader, mon
     assert len(loader.calls) == 2
 
 
+def test_leaving_gives_way_to_what_the_next_step_wants_of_host_memory(loader: Loader, monkeypatch: pytest.MonkeyPatch):
+    monkeypatch.setattr(painter, "host_room", lambda: 50 * GIB)
+    iris = Painter()
+    iris.enter("fast")
+    iris.leave(40 * GIB)
+    assert iris.pipelines
+    iris.leave(51 * GIB)
+    assert not iris.pipelines
+
+
 def painted(text: str) -> iris360.Panorama:
     prompt = iris360.EnhancedPrompt(text, text, rewritten=bool(text), reason="")
     rgb = torch.full((4, 8, 3), 0.5)

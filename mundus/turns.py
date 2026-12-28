@@ -62,7 +62,7 @@ class Turns:
                 if model.PEAK + self.painter.held + sum(other.held for other in others) > available():
                     if self.painter.held:
                         LOG.info("iris-360 leaves the card to variant %s", variant)
-                        self.painter.leave()
+                        self.painter.leave(model.HOST)
                     for other in others:
                         other.leave()
         return model

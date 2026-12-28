@@ -114,10 +114,15 @@ class Painter:
         self._parked.enter([self.pipelines[variant].model])
         return self.pipelines[variant]
 
-    def leave(self) -> None:
-        """Give the card back: the weights wait in host memory when it has room, and are read again if not."""
+    def leave(self, keep: int = 0) -> None:
+        """Give the card back: the weights wait in host memory when it has room, and are read again if not.
+
+        Args:
+            keep: Bytes of host memory the next step wants for itself. iris-360 runs once a request and is read again in
+                seconds; the models of a walk come and go many times, and without that room they come from the disk.
+        """
         models = self._models()
-        if host_room() >= self._parked.missing(models):
+        if host_room() - keep >= self._parked.missing(models):
             self._parked.leave(models)
         else:
             LOG.info("iris-360 leaves the card and host memory has no room for it: it is read again when needed")
