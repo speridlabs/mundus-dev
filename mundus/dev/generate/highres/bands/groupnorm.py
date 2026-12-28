@@ -1,6 +1,6 @@
 """Group normalization with the statistics of the whole picture, applied band by band."""
 
-from collections.abc import Callable
+from collections.abc import Callable, Iterator
 from dataclasses import dataclass
 
 import torch
@@ -59,18 +59,19 @@ def apply_shared_group_norm(band: Tensor, layer: nn.GroupNorm, stats: GroupNormS
     mean = stats.mean.float().reshape(batch, groups, 1, 1, 1)
     scale = torch.rsqrt(stats.variance.float().reshape(batch, groups, 1, 1, 1) + layer.eps)
 
-    grouped = band.float().reshape(batch, groups, per_group, height, width)
-    normalized = ((grouped - mean) * scale).reshape(batch, channels, height, width)
+    normalized = band.to(torch.float32, copy=True)
+    normalized.view(batch, groups, per_group, height, width).sub_(mean).mul_(scale)
     if layer.affine:
-        weight = layer.weight.float().view(1, -1, 1, 1)
-        bias = layer.bias.float().view(1, -1, 1, 1)
-        normalized = normalized * weight + bias
+        normalized.mul_(layer.weight.float().view(1, -1, 1, 1)).add_(layer.bias.float().view(1, -1, 1, 1))
     return normalized.to(band.dtype)
 
 
-def normalize_bands(bands: list[Tensor], plan: BandPlan, layer: nn.GroupNorm) -> list[Tensor]:
-    """Normalize every band as one picture."""
+def normalize_bands(bands: list[Tensor], plan: BandPlan, layer: nn.GroupNorm) -> Iterator[Tensor]:
+    """Normalize every band as one picture, each when it is asked for.
+
+    The statistics are measured first, over all the bands, so a band may be replaced once it was given.
+    """
     if len(bands) != len(plan.bands):
         raise InvalidDifixInputError("Bands do not match the plan")
     stats = compute_core_owned_stats(bands.__getitem__, plan, layer.num_groups)
-    return [apply_shared_group_norm(band, layer, stats) for band in bands]
+    return (apply_shared_group_norm(bands[index], layer, stats) for index in range(len(bands)))

@@ -44,18 +44,18 @@ class BandedDecoder:
         del full_skip
         for layer in self.blocks[3].resnets:
             tiles = _resnet(layer, tiles, full)
-        tiles = normalize_bands(tiles, full, output_norm(decoder))
-        tiles = [decoder.conv_act(tile) for tile in tiles]
-        tiles = [decoder.conv_out(tile) for tile in tiles]
-        return full.stitch(tiles)
+        return full.stitch(
+            [decoder.conv_out(decoder.conv_act(tile)) for tile in normalize_bands(tiles, full, output_norm(decoder))]
+        )
 
     def _upsample(self, tiles: list[Tensor], skip: Tensor, plan: BandPlan, index: int) -> list[Tensor]:
         decoder = resolve(self.target)
         projection = projections(decoder)[index + 1]
         resize = upsampler(self.blocks[index])
         output: list[Tensor] = []
-        for spec, tile in zip(plan.bands, tiles, strict=True):
-            value = resize(tile)
+        tiles.reverse()
+        for spec in plan.bands:
+            value = resize(tiles.pop())
             if value.shape[-2:] != (spec.output.tile_size, plan.width):
                 raise DifixContractError("DiFix upsampler produced a misaligned band")
             output.append(value + projection(spec.output.crop(skip)))
@@ -64,11 +64,12 @@ class BandedDecoder:
 
 
 def _resnet(block: Resnet, tiles: list[Tensor], plan: BandPlan) -> list[Tensor]:
+    """Run a block band by band, writing over `tiles`: only one band has its intermediate activations at a time."""
     check_resnet(block)
-    hidden = normalize_bands(tiles, plan, block.norm1)
-    hidden = [block.conv1(block.nonlinearity(value)) for value in hidden]
-    hidden = normalize_bands(hidden, plan, block.norm2)
-    hidden = [block.conv2(block.dropout(block.nonlinearity(value))) for value in hidden]
-    if block.conv_shortcut is not None:
-        tiles = [block.conv_shortcut(tile) for tile in tiles]
-    return [(skip + value) / block.output_scale_factor for skip, value in zip(tiles, hidden, strict=True)]
+    hidden = [block.conv1(block.nonlinearity(value)) for value in normalize_bands(tiles, plan, block.norm1)]
+    for index, value in enumerate(normalize_bands(hidden, plan, block.norm2)):
+        hidden[index] = block.conv2(block.dropout(block.nonlinearity(value)))
+    for index, tile in enumerate(tiles):
+        skip = tile if block.conv_shortcut is None else block.conv_shortcut(tile)
+        tiles[index] = (skip + hidden[index]) / block.output_scale_factor
+    return tiles

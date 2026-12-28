@@ -15,7 +15,7 @@ from mundus.seat import Seat
 from mundus.types.geometry import Geometry
 from mundus.types.panorama import Panorama
 
-from .profile import MINIMUM_BYTES, RESIDENT_BYTES, native_peak
+from .profile import MINIMUM_BYTES, RESIDENT_BYTES, WHOLE_BYTES, native_peak
 
 if TYPE_CHECKING:
     from ..depth.moge import MoGe3Model
@@ -56,6 +56,7 @@ class DevRuntime:
         self._width: int | None = None
         self._depth: DepthStage | None = None
         self.resident = False
+        self._tight = False
 
     @property
     def held(self) -> int:
@@ -103,6 +104,10 @@ class DevRuntime:
 
         with torch.cuda.device(self.device):
             self.resident = self._capacity() >= RESIDENT_BYTES
+            if self._tight and self._flux.model is not None and not self._flux.model.visiting:
+                self._flux.discard()
+            if self._tight and self._native.model is not None and not self._native.model.banded:
+                self._native.discard()
             working = working_width(width)
             if self._working is not None and self._working != working:
                 self._guided.discard()
@@ -192,7 +197,7 @@ class DevRuntime:
     def _read_flux(self) -> FluxFillInpainter:
         from ..generate.flux import FluxFillInpainter
 
-        return FluxFillInpainter(self._root)
+        return FluxFillInpainter(self._root, visiting=self._tight)
 
     def _read_text(self) -> PromptEncoder:
         from ..generate.prompt import PromptEncoder
@@ -212,7 +217,7 @@ class DevRuntime:
     def _read_native(self) -> DifixRefiner:
         from ..generate.difix import DifixRefiner
 
-        return DifixRefiner(self._root, timestep=99, reference=False)
+        return DifixRefiner(self._root, timestep=99, reference=False, banded=self._tight)
 
     def _read_geometry(self, device: torch.device) -> OrbGeometry:
         stage = OrbGeometry(self._root).to(device)
@@ -222,6 +227,9 @@ class DevRuntime:
     def _capacity(self) -> int:
         capacity = memory.room() + self.held
         memory.check_room(capacity, "dev", MINIMUM_BYTES)
+        self._tight = capacity < WHOLE_BYTES
+        if self._tight:
+            memory.avoid_fragments()
         return capacity
 
     def _read_prompt(self, prompt: str) -> None:

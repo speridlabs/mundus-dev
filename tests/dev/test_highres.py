@@ -60,7 +60,7 @@ def test_groupnorm_counts_partial_cores_once_and_applies_statistics_to_the_halos
     image = torch.linspace(-1, 2, 8 * 22 * 10).reshape(1, 8, 22, 10)
     tiles = [spec.output.crop(image) for spec in plan.bands]
     norm = nn.GroupNorm(4, 8)
-    normalized = normalize_bands(tiles, plan, norm)
+    normalized = list(normalize_bands(tiles, plan, norm))
     expected = norm(image)
     for spec, result in zip(plan.bands, normalized, strict=True):
         torch.testing.assert_close(result, spec.output.crop(expected))

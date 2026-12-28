@@ -29,8 +29,8 @@ ITERATIONS: Final = 8
 class DevModel(WorldModel):
     """Fits splats to the panorama, then moves the camera, fills what each move uncovers and fits them again.
 
-    A request takes minutes. It needs 29 GiB of free memory, and below about 56 GiB the image models take turns on the
-    card, which is slower.
+    A request takes minutes. It needs 21 GiB of free memory. Below about 56 GiB the image models take turns on the card,
+    and below 29 GiB part of the largest one waits in host memory too: both are slower, and change nothing in the world.
     """
 
     NAME: ClassVar[str] = "dev"

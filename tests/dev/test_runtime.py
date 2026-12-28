@@ -126,8 +126,9 @@ def card(monkeypatch: pytest.MonkeyPatch) -> Card:
             return self
 
     class Refiner:
-        def __init__(self, root, *, timestep, reference):
+        def __init__(self, root, *, timestep, reference, banded=False):
             assert root == ROOT
+            self.banded = banded
             self.pipe = Pipe(gpu, f"{timestep}/{reference}")
 
     monkeypatch.setattr(torch.cuda, "device", gpu.scope)
@@ -253,12 +254,12 @@ def test_low_memory_parks_flux_during_callback_and_reuses_it(card: Card):
     assert inpainter.pipe.device == DEVICE
 
 
-@pytest.mark.parametrize("capacity", [16, 24])
+@pytest.mark.parametrize("capacity", [16, 20])
 def test_load_rejects_small_cards_before_loading_weights(card: Card, capacity: int) -> None:
     card.capacity = capacity * GIB
     runtime = start()
 
-    with pytest.raises(CardError, match=rf"29 GiB.* {capacity}.0 GiB are free"):
+    with pytest.raises(CardError, match=rf"21 GiB.* {capacity}.0 GiB are free"):
         runtime.load()
     assert not card.loads
 
@@ -267,7 +268,7 @@ def test_prepare_checks_the_memory_again_when_models_are_loaded(card: Card) -> N
     card.capacity = 44 * GIB
     runtime = start()
     runtime.load()
-    card.capacity = 24 * GIB
+    card.capacity = 20 * GIB
 
     with pytest.raises(CardError):
         runtime.prepare(2048, "a room")

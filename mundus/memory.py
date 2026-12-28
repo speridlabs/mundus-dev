@@ -23,6 +23,12 @@ GIB: Final = 2**30
 HOST_MARGIN: Final = 4 * GIB
 """Host memory left to the rest of the machine."""
 
+PINNED_BUFFER: Final = GIB
+"""Bytes of a buffer of pinned host memory; a power of two."""
+
+PINNED_ALIGNMENT: Final = 64
+"""Bytes at which each weight starts in its buffer."""
+
 LIMITS: Final = (
     ("memory.max", "memory.current", "memory.stat", ""),
     ("memory/memory.limit_in_bytes", "memory/memory.usage_in_bytes", "memory/memory.stat", "total_"),
@@ -47,6 +53,15 @@ def room() -> int:
     return max(0, available() - torch.cuda.memory_allocated())
 
 
+def avoid_fragments() -> None:
+    """Let the card's memory grow in place from now on, in the whole process, instead of in blocks of fixed size.
+
+    On a card with little to spare, the free memory between two fixed blocks is too small for the largest activations
+    of a walk: it ran out with 11 of 23 GiB free. Results do not change.
+    """
+    torch.cuda.memory._set_allocator_settings("expandable_segments:True")
+
+
 def host_room() -> int:
     """Return the bytes of host memory this process may still use, `HOST_MARGIN` left out."""
     with Path("/proc/meminfo").open(encoding="ascii") as stats:
@@ -69,6 +84,34 @@ def _file_pages(stat_file: Path, prefix: str) -> int:
     lines = (line.split() for line in stat_file.read_text(encoding="ascii").splitlines())
     amounts = {name: int(amount) for name, amount in lines}
     return sum(amounts.get(f"{prefix}{name}", 0) for name in FILE_PAGES)
+
+
+def host_copies(weights: Iterable[torch.Tensor]) -> list[torch.Tensor]:
+    """Copy weights into host memory, pinned when there is room: the card then reads them at full speed.
+
+    PyTorch rounds each pinned allocation up to a power of two, which for weights one by one is over half as much again.
+    Here they share buffers of `PINNED_BUFFER` bytes, so next to nothing is lost.
+
+    Args:
+        weights: The weights, on a card or not.
+
+    Returns:
+        The copies, in the same order.
+    """
+    weights = list(weights)
+    pinned = torch.cuda.is_available() and host_room() >= sum(weight.nbytes for weight in weights) + PINNED_BUFFER
+    copies: list[torch.Tensor] = []
+    buffer, used = torch.empty(0, dtype=torch.uint8), 0
+    for weight in weights:
+        if not pinned or weight.nbytes > PINNED_BUFFER:
+            copies.append(torch.empty_like(weight, device="cpu").copy_(weight))
+            continue
+        if used + weight.nbytes > buffer.nbytes:
+            buffer, used = torch.empty(PINNED_BUFFER, dtype=torch.uint8, pin_memory=True), 0
+        part = buffer[used : used + weight.nbytes].view(weight.dtype).view(weight.shape)
+        copies.append(part.copy_(weight))
+        used += -(-weight.nbytes // PINNED_ALIGNMENT) * PINNED_ALIGNMENT
+    return copies
 
 
 def check_cuda() -> None:
@@ -102,7 +145,7 @@ def check_card(device: torch.device, variant: str, needed: int, *, free: bool = 
     if card.total_memory < needed:
         msg = (
             f"variant {variant!r} needs {needed / GIB:.0f} GiB of free memory on the card, and this one ({card.name}) "
-            f"has {card.total_memory / GIB:.1f} GiB in all: use a card of 32 GB or more, or variant='fast'"
+            f"has {card.total_memory / GIB:.1f} GiB in all: use a card of 24 GB or more, or variant='fast'"
         )
         raise CardError(msg)
     if not needed or not free:

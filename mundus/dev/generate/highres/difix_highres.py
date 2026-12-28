@@ -10,12 +10,12 @@ from .errors import DifixContractError
 HIGHRES_WIDTH = 4096
 
 
-def install_for_size(refiner: Refiner, width: int) -> None:
-    """Replace the decoder by the banded one, and choose the attention, from `HIGHRES_WIDTH` on.
+def install_for_size(refiner: Refiner, width: int, *, banded: bool = False) -> None:
+    """Replace the decoder by the banded one, and choose the attention, from `HIGHRES_WIDTH` on, or when `banded`.
 
     Every check comes before the first change, so a refused network is left as it was.
     """
-    if width < HIGHRES_WIDTH:
+    if width < HIGHRES_WIDTH and not banded:
         return
     vae = refiner.pipe.vae
     decoder = vae.decoder
