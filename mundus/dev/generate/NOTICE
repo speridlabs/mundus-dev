@@ -1,0 +1,17 @@
+These notices concern source code that was adapted for this package, not model weights.
+The Apache License 2.0 is in LICENSE-APACHE.txt and the MIT License in LICENSE-MIT.txt, beside this file.
+
+vendor/flux_fill_cfg.py: filling holes with guidance
+  Copyright (c) 2025 Bytedance Ltd. and/or its affiliates.
+  From OneReward, https://github.com/bytedance/OneReward (src/pipeline_flux_fill_with_cfg.py), Apache License 2.0.
+  Changes: one image at a time, and prompts that are encoded once and used again.
+
+difix_models/vae.py: the autoencoder of the refiner
+  Copyright 2023 The HuggingFace Team. All rights reserved.
+  From diffusers, https://github.com/huggingface/diffusers (the AutoencoderKL class), Apache License 2.0.
+  Changes: only the parts that encode and decode, and typed.
+
+difix_models/vae.py and highres/bands/decoder.py: the details the encoder hands to the decoder, and their adapter
+  Copyright (c) 2024 img-to-img-turbo.
+  From img2img-turbo, https://github.com/GaParmar/img2img-turbo (src/model.py, src/pix2pix_turbo.py), MIT License.
+  Changes: written as classes, without the switches, and decoded in bands for wide panoramas.
